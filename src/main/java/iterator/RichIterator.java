@@ -10,14 +10,19 @@ public interface RichIterator<A> extends Iterator<A> {
      * @return true if there are no more elements, false otherwise
      */
     default boolean isEmpty() {
-        throw new NotImplementedException();
+        return !hasNext();
     }
 
     /**
      * @return number of elements
      */
     default int length() {
-        throw new NotImplementedException();
+        int n = 0;
+        while (hasNext()) {
+            next();
+            n++;
+        }
+        return n;
     }
 
     /**
@@ -25,14 +30,24 @@ public interface RichIterator<A> extends Iterator<A> {
      * @throws NoSuchElementException if the iterator is empty
      */
     default A last() {
-        throw new NotImplementedException();
+        if (!hasNext()) {
+            throw new NoSuchElementException();
+        }
+        A last = next();
+        while (hasNext()) {
+            last = next();
+        }
+        return last;
     }
 
     /**
      * @return the last element if not empty.
      */
     default Optional<A> lastOptional() {
-        throw new NotImplementedException();
+        if (!hasNext()) {
+            return Optional.empty();
+        }
+        return Optional.of(last());
     }
 
     /**
@@ -40,7 +55,14 @@ public interface RichIterator<A> extends Iterator<A> {
      * @return the index of the element if exists, -1 otherwise
      */
     default int indexOf(A elem) {
-        throw new NotImplementedException();
+        int i = 0;
+        while (hasNext()) {
+            if (Objects.equals(next(), elem)) {
+                return i;
+            }
+            i++;
+        }
+        return -1;
     }
 
     /**
@@ -50,14 +72,23 @@ public interface RichIterator<A> extends Iterator<A> {
      * @return Optional.of(A) if exists, empty() otherwise.
      */
     default Optional<A> find(Predicate<? super A> f) {
-        throw new NotImplementedException();
+        while (hasNext()) {
+            A a = next();
+            if (f.test(a)) {
+                return Optional.of(a);
+            }
+        }
+        return Optional.empty();
     }
 
     /**
      * @return Optional.of(next) if exists or empty() otherwise
      */
     default Optional<A> nextOptional() {
-        throw new NotImplementedException();
+        if (!hasNext()) {
+            return Optional.empty();
+        }
+        return Optional.of(next());
     }
 
     /**
@@ -66,7 +97,9 @@ public interface RichIterator<A> extends Iterator<A> {
      * @param f the Consumer
      */
     default void foreach(Consumer<? super A> f) {
-        throw new NotImplementedException();
+        while (hasNext()) {
+            f.accept(next());
+        }
     }
 
     /**
@@ -74,7 +107,7 @@ public interface RichIterator<A> extends Iterator<A> {
      * @return true if exists, false otherwise
      */
     default boolean contains(A elem) {
-        throw new NotImplementedException();
+        return indexOf(elem) != -1;
     }
 
     /**
@@ -88,21 +121,23 @@ public interface RichIterator<A> extends Iterator<A> {
      * @return the collection
      */
     default <C extends Collection<A>> C toCollection(Supplier<C> collectionFactory) {
-        throw new NotImplementedException();
+        C collection = collectionFactory.get();
+        foreach(collection::add);
+        return collection;
     }
 
     /**
      * @return a list built from the iterator's elements
      */
     default List<A> toList() {
-        throw new NotImplementedException();
+        return toCollection(ArrayList::new);
     }
 
     /**
      * @return a set built from the iterator's elements
      */
     default Set<A> toSet() {
-        throw new NotImplementedException();
+        return toCollection(HashSet::new);
     }
 
     /**
@@ -110,8 +145,12 @@ public interface RichIterator<A> extends Iterator<A> {
      * @return true if this and that have the same elements in the same order
      */
     default boolean sameElements(Iterator<A> that) {
-        // TODO: implement this method
-        throw new NotImplementedException();
+        while (hasNext() && that.hasNext()) {
+            if (!Objects.equals(next(), that.next())) {
+                return false;
+            }
+        }
+        return !hasNext() && !that.hasNext();
     }
 
     // hard
@@ -124,8 +163,7 @@ public interface RichIterator<A> extends Iterator<A> {
      * @return an iterator that contains only this element
      */
     static <A> RichIterator<A> pure(A elem) {
-        // TODO: implement this method
-        throw new NotImplementedException();
+        return from(Collections.singletonList(elem));
     }
 
     /**
@@ -136,7 +174,17 @@ public interface RichIterator<A> extends Iterator<A> {
      * @throws NoSuchElementException if the iterator is empty
      */
     default A max(Comparator<? super A> comparator) {
-        throw new NotImplementedException();
+        if (!hasNext()) {
+            throw new NoSuchElementException();
+        }
+        A max = next();
+        while (hasNext()) {
+            A a = next();
+            if (comparator.compare(a, max) > 0) {
+                max = a;
+            }
+        }
+        return max;
     }
 
     /**
@@ -147,7 +195,17 @@ public interface RichIterator<A> extends Iterator<A> {
      * @throws NoSuchElementException if the iterator is empty
      */
     default A min(Comparator<? super A> comparator) {
-        throw new NotImplementedException();
+        if (!hasNext()) {
+            throw new NoSuchElementException();
+        }
+        A min = next();
+        while (hasNext()) {
+            A a = next();
+            if (comparator.compare(a, min) < 0) {
+                min = a;
+            }
+        }
+        return min;
     }
 
     /**
@@ -158,7 +216,18 @@ public interface RichIterator<A> extends Iterator<A> {
      * @return a new Iterator.
      */
     default <B> RichIterator<B> map(Function<? super A, ? extends B> f) {
-        throw new NotImplementedException();
+        final Iterator<A> self = this;
+        return from(new Iterator<B>() {
+            @Override
+            public boolean hasNext() {
+                return self.hasNext();
+            }
+
+            @Override
+            public B next() {
+                return f.apply(self.next());
+            }
+        });
     }
 
     /**
@@ -169,7 +238,20 @@ public interface RichIterator<A> extends Iterator<A> {
      * output (printed): 112233
      */
     default RichIterator<A> tapEach(Consumer<? super A> f) {
-        throw new NotImplementedException();
+        final Iterator<A> self = this;
+        return from(new Iterator<A>() {
+            @Override
+            public boolean hasNext() {
+                return self.hasNext();
+            }
+
+            @Override
+            public A next() {
+                A a = self.next();
+                f.accept(a);
+                return a;
+            }
+        });
     }
 
     /**
@@ -184,7 +266,10 @@ public interface RichIterator<A> extends Iterator<A> {
      * RichIterator.apply(1).reduce((total, a) -> total + a) // 1
      */
     default A reduce(BiFunction<? super A, ? super A, ? extends A> acc) {
-        throw new NotImplementedException();
+        if (!hasNext()) {
+            throw new NoSuchElementException();
+        }
+        return foldLeft(next(), acc);
     }
 
     /**
@@ -194,7 +279,10 @@ public interface RichIterator<A> extends Iterator<A> {
      * @return // see reduce
      */
     default Optional<A> reduceOptional(BiFunction<? super A, ? super A, ? extends A> acc) {
-        throw new NotImplementedException();
+        if (!hasNext()) {
+            return Optional.empty();
+        }
+        return Optional.of(reduce(acc));
     }
 
     /**
@@ -211,7 +299,7 @@ public interface RichIterator<A> extends Iterator<A> {
      * RichIterator().mkString("[", ";","]") // []
      */
     default String mkString(String prefix, String delimiter, String suffix) {
-        throw new NotImplementedException();
+        return prefix + map(String::valueOf).reduceOptional((a, b) -> a + delimiter + b).orElse("") + suffix;
     }
 
     /**
@@ -224,7 +312,7 @@ public interface RichIterator<A> extends Iterator<A> {
      * @return a String
      */
     default String mkString() {
-        throw new NotImplementedException();
+        return mkString("RichIterator(", ",", ")");
     }
 
     /**
@@ -236,7 +324,7 @@ public interface RichIterator<A> extends Iterator<A> {
      * RichIterator.apply(1,2,3,4).append(5) // 1,2,3,4,5
      */
     default RichIterator<A> append(A elem) {
-        throw new NotImplementedException();
+        return appendAll(pure(elem));
     }
 
     /**
@@ -248,7 +336,21 @@ public interface RichIterator<A> extends Iterator<A> {
      * RichIterator.apply(1,2,3,4).appendAll(Arrays.asList(5,6,7,8)) // 1,2,3,4,5,6,7,8
      */
     default RichIterator<A> appendAll(Iterator<A> elems) {
-        throw new NotImplementedException();
+        final Iterator<A> self = this;
+        return from(new Iterator<A>() {
+            @Override
+            public boolean hasNext() {
+                return self.hasNext() || elems.hasNext();
+            }
+
+            @Override
+            public A next() {
+                if (self.hasNext()) {
+                    return self.next();
+                }
+                return elems.next();
+            }
+        });
     }
 
     /**
@@ -260,7 +362,7 @@ public interface RichIterator<A> extends Iterator<A> {
      * RichIterator.apply(1,2,3,4).prepend(0) // 0,1,2,3,4
      */
     default RichIterator<A> prepend(A elem) {
-        throw new NotImplementedException();
+        return prependAll(pure(elem));
     }
 
     /**
@@ -272,7 +374,21 @@ public interface RichIterator<A> extends Iterator<A> {
      * RichIterator.apply(4,5,6,7).prependAll(Arrays.asList(1,2,3)) // 1,2,3,4,5,6,7
      */
     default RichIterator<A> prependAll(Iterator<A> elems) {
-        throw new NotImplementedException();
+        final Iterator<A> self = this;
+        return from(new Iterator<A>() {
+            @Override
+            public boolean hasNext() {
+                return elems.hasNext() || self.hasNext();
+            }
+
+            @Override
+            public A next() {
+                if (elems.hasNext()) {
+                    return elems.next();
+                }
+                return self.next();
+            }
+        });
     }
 
     /**
@@ -285,7 +401,29 @@ public interface RichIterator<A> extends Iterator<A> {
      * RichIterator.apply(1,2,3,4,5,1,2,3,4,5).drop(20) // empty()
      */
     default RichIterator<A> drop(int n) {
-        throw new NotImplementedException();
+        final Iterator<A> self = this;
+        return from(new Iterator<A>() {
+            int remaining = n;
+
+            private void skip() {
+                while (remaining > 0 && self.hasNext()) {
+                    self.next();
+                    remaining--;
+                }
+            }
+
+            @Override
+            public boolean hasNext() {
+                skip();
+                return self.hasNext();
+            }
+
+            @Override
+            public A next() {
+                skip();
+                return self.next();
+            }
+        });
     }
 
     /**
@@ -298,7 +436,24 @@ public interface RichIterator<A> extends Iterator<A> {
      * RichIterator.apply(1,2,3,4,5).take(20) // 1,2,3,4,5
      */
     default RichIterator<A> take(int n) {
-        throw new NotImplementedException();
+        final Iterator<A> self = this;
+        return from(new Iterator<A>() {
+            int left = n;
+
+            @Override
+            public boolean hasNext() {
+                return left > 0 && self.hasNext();
+            }
+
+            @Override
+            public A next() {
+                if (!hasNext()) {
+                    throw new NoSuchElementException();
+                }
+                left--;
+                return self.next();
+            }
+        });
     }
 
     /**
@@ -314,7 +469,11 @@ public interface RichIterator<A> extends Iterator<A> {
      * empty().foldLeft(0, (x,y) -> x + y) // 0
      */
     default <B> B foldLeft(B zero, BiFunction<? super B, ? super A, ? extends B> acc) {
-        throw new NotImplementedException();
+        B result = zero;
+        while (hasNext()) {
+            result = acc.apply(result, next());
+        }
+        return result;
     }
 
     /**
@@ -326,7 +485,29 @@ public interface RichIterator<A> extends Iterator<A> {
      * Iterator(1,2,3,4,5).scanLeft(0, Integer::sum) // Iterator(0,1,3,6,10,15)
      */
     default <B> RichIterator<B> scanLeft(B zero, BiFunction<? super B, ? super A, ? extends B> acc) {
-        throw new NotImplementedException();
+        final Iterator<A> self = this;
+        return from(new Iterator<B>() {
+            B current = zero;
+            boolean started = false;
+
+            @Override
+            public boolean hasNext() {
+                return !started || self.hasNext();
+            }
+
+            @Override
+            public B next() {
+                if (!hasNext()) {
+                    throw new NoSuchElementException();
+                }
+                if (!started) {
+                    started = true;
+                    return current;
+                }
+                current = acc.apply(current, self.next());
+                return current;
+            }
+        });
     }
 
     /**
@@ -345,7 +526,25 @@ public interface RichIterator<A> extends Iterator<A> {
      * @return an iterator
      */
     static <A> RichIterator<A> iterate(A first, Function<? super A, ? extends A> progress) {
-        throw new NotImplementedException();
+        return from(new Iterator<A>() {
+            A current = first;
+            boolean started = false;
+
+            @Override
+            public boolean hasNext() {
+                return true;
+            }
+
+            @Override
+            public A next() {
+                if (!started) {
+                    started = true;
+                    return current;
+                }
+                current = progress.apply(current);
+                return current;
+            }
+        });
     }
 
     /**
@@ -359,7 +558,21 @@ public interface RichIterator<A> extends Iterator<A> {
      * @return zipped iterator
      */
     default <B> RichIterator<Pair<A, B>> zip(Iterator<B> that) {
-        throw new NotImplementedException();
+        final Iterator<A> self = this;
+        return from(new Iterator<Pair<A, B>>() {
+            @Override
+            public boolean hasNext() {
+                return self.hasNext() && that.hasNext();
+            }
+
+            @Override
+            public Pair<A, B> next() {
+                if (!hasNext()) {
+                    throw new NoSuchElementException();
+                }
+                return Pair.apply(self.next(), that.next());
+            }
+        });
     }
 
     /**
@@ -371,7 +584,7 @@ public interface RichIterator<A> extends Iterator<A> {
      * @return the zipped iterator
      */
     default RichIterator<Pair<A, Integer>> zipWithIndex() {
-        throw new NotImplementedException();
+        return zip(iterate(0, i -> i + 1));
     }
 
     /**
@@ -383,7 +596,12 @@ public interface RichIterator<A> extends Iterator<A> {
      * @return a map
      */
     default <K, V> Map<K, V> toMap(Function<? super A, ? extends Pair<K, V>> asPair) {
-        throw new NotImplementedException();
+        Map<K, V> map = new HashMap<>();
+        foreach(a -> {
+            Pair<K, V> pair = asPair.apply(a);
+            map.put(pair._1, pair._2);
+        });
+        return map;
     }
 
     // very hard
@@ -397,7 +615,43 @@ public interface RichIterator<A> extends Iterator<A> {
      * RichIterator.apply(1,2,3,4,5,1,2,3,4,5).takeWhile(x -> x <= 3) // 1,2,3
      */
     default RichIterator<A> takeWhile(Predicate<? super A> predicate) {
-        throw new NotImplementedException();
+        final Iterator<A> self = this;
+        return from(new Iterator<A>() {
+            A buffered;
+            boolean hasBuffered = false;
+            boolean done = false;
+
+            @Override
+            public boolean hasNext() {
+                if (done) {
+                    return false;
+                }
+                if (hasBuffered) {
+                    return true;
+                }
+                if (!self.hasNext()) {
+                    done = true;
+                    return false;
+                }
+                A a = self.next();
+                if (predicate.test(a)) {
+                    buffered = a;
+                    hasBuffered = true;
+                    return true;
+                }
+                done = true;
+                return false;
+            }
+
+            @Override
+            public A next() {
+                if (!hasNext()) {
+                    throw new NoSuchElementException();
+                }
+                hasBuffered = false;
+                return buffered;
+            }
+        });
     }
 
     /**
@@ -409,7 +663,7 @@ public interface RichIterator<A> extends Iterator<A> {
      * RichIterator.apply(1,2,3,4,5,1,2,3,4,5).takeUntil(x -> x > 3) // 1,2,3
      */
     default RichIterator<A> takeUntil(Predicate<? super A> predicate) {
-        throw new NotImplementedException();
+        return takeWhile(predicate.negate());
     }
 
     /**
@@ -421,7 +675,45 @@ public interface RichIterator<A> extends Iterator<A> {
      * RichIterator.apply(1,2,3,4,5,1,2,3,4,5).dropWhile(x -> x <= 3) // 4,5,1,2,3,4,5
      */
     default RichIterator<A> dropWhile(Predicate<? super A> predicate) {
-        throw new NotImplementedException();
+        final Iterator<A> self = this;
+        return from(new Iterator<A>() {
+            boolean skipped = false;
+            boolean hasBuffered = false;
+            A buffered;
+
+            private void skip() {
+                if (skipped) {
+                    return;
+                }
+                skipped = true;
+                while (self.hasNext()) {
+                    A a = self.next();
+                    if (!predicate.test(a)) {
+                        buffered = a;
+                        hasBuffered = true;
+                        return;
+                    }
+                }
+            }
+
+            @Override
+            public boolean hasNext() {
+                skip();
+                return hasBuffered || self.hasNext();
+            }
+
+            @Override
+            public A next() {
+                if (!hasNext()) {
+                    throw new NoSuchElementException();
+                }
+                if (hasBuffered) {
+                    hasBuffered = false;
+                    return buffered;
+                }
+                return self.next();
+            }
+        });
     }
 
     /**
@@ -433,7 +725,7 @@ public interface RichIterator<A> extends Iterator<A> {
      * RichIterator.apply(1,2,3,4,5,1,2,3,4,5).dropUntil(x -> x >= 3) // 4,5,1,2,3,4,5
      */
     default RichIterator<A> dropUntil(Predicate<? super A> predicate) {
-        throw new NotImplementedException();
+        return dropWhile(predicate.negate());
     }
 
     /**
@@ -452,7 +744,51 @@ public interface RichIterator<A> extends Iterator<A> {
      * @return the iterator
      */
     default BufferedIterator<A> buffered() {
-        throw new NotImplementedException();
+        final Iterator<A> self = this;
+        return new BufferedIterator<A>() {
+            private A head;
+            private boolean hasHead = false;
+
+            private void fill() {
+                if (!hasHead && self.hasNext()) {
+                    head = self.next();
+                    hasHead = true;
+                }
+            }
+
+            @Override
+            public A head() {
+                if (!hasNext()) {
+                    throw new NoSuchElementException();
+                }
+                return head;
+            }
+
+            @Override
+            public Optional<A> headOptional() {
+                if (!hasNext()) {
+                    return Optional.empty();
+                }
+                return Optional.of(head());
+            }
+
+            @Override
+            public boolean hasNext() {
+                fill();
+                return hasHead;
+            }
+
+            @Override
+            public A next() {
+                if (!hasNext()) {
+                    throw new NoSuchElementException();
+                }
+                hasHead = false;
+                A result = head;
+                head = null;
+                return result;
+            }
+        };
     }
 
     /**
@@ -462,7 +798,8 @@ public interface RichIterator<A> extends Iterator<A> {
      * e.g. Iterator(1,2,3,3,2,1,4).distinct() // Iterator(1,2,3,4)
      */
     default RichIterator<A> distinct() {
-        throw new NotImplementedException();
+        Set<A> seen = new HashSet<>();
+        return filter(seen::add);
     }
 
     /**
@@ -477,7 +814,29 @@ public interface RichIterator<A> extends Iterator<A> {
      * @return the iterator
      */
     default <B> RichIterator<B> flatMap(Function<? super A, ? extends Iterator<B>> f) {
-        throw new NotImplementedException();
+        final Iterator<A> self = this;
+        return from(new Iterator<B>() {
+            Iterator<B> current = Collections.emptyIterator();
+
+            @Override
+            public boolean hasNext() {
+                while (!current.hasNext() && self.hasNext()) {
+                    current = f.apply(self.next());
+                    if (current == null) {
+                        current = Collections.emptyIterator();
+                    }
+                }
+                return current.hasNext();
+            }
+
+            @Override
+            public B next() {
+                if (!hasNext()) {
+                    throw new NoSuchElementException();
+                }
+                return current.next();
+            }
+        });
     }
 
     /**
@@ -492,7 +851,36 @@ public interface RichIterator<A> extends Iterator<A> {
      * @return an iterator
      */
     default RichIterator<A> filter(Predicate<? super A> f) {
-        throw new NotImplementedException();
+        final Iterator<A> self = this;
+        return from(new Iterator<A>() {
+            A buffered;
+            boolean hasBuffered = false;
+
+            @Override
+            public boolean hasNext() {
+                if (hasBuffered) {
+                    return true;
+                }
+                while (self.hasNext()) {
+                    A a = self.next();
+                    if (f.test(a)) {
+                        buffered = a;
+                        hasBuffered = true;
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            @Override
+            public A next() {
+                if (!hasNext()) {
+                    throw new NoSuchElementException();
+                }
+                hasBuffered = false;
+                return buffered;
+            }
+        });
     }
 
     // end
